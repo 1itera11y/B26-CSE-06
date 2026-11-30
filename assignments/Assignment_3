@@ -1,1 +1,534 @@
+// Festival Manager
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.EnumMap;
+import java.io.*;
+import java.nio.file.*;
+import java.util.Comparator;
+/**
+ * Main reads line by line and starts whole programm
+ * 
+ */
+public class Main {
+    public static void main(String args[]) {
+        Path input = Paths.get("input.txt");
+        Path output = Paths.get("output.txt");
 
+        try(BufferedReader reader = new BufferedReader(new InputStreamReader(System.in)); BufferedWriter writer = new BufferedWriter(new OutputStreamWriter(System.out))) {
+            CommandProcessor processor = new CommandProcessor(writer);
+            String line = "";
+            boolean check;
+            while ((line = reader.readLine()) != null) {
+                check = processor.process(line);
+                if (check == false) return;
+            } 
+        }
+        catch (IOException e) {
+            e.printStackTrace();
+        }
+    }
+}
+class CommandProcessor {
+    private Festival festival;
+    private BufferedWriter writer;
+    CommandProcessor(BufferedWriter writer) {
+        this.writer = writer;
+        festival = new Festival();
+
+    }
+
+    public boolean process(String line) throws IOException {
+        if (line == null) {
+            return false;
+        }
+        String[] tokens = line.trim().split("\\s+");
+        writer.write(processAdd(tokens));
+        if (tokens[0].equalsIgnoreCase("END")) return false;
+        return true;
+    }
+/**
+ * 
+ * 
+ * ProcessAdd gets array of words, reads each word and returns strings depending of words (commands)
+ */
+    private String processAdd(String[] tokens) {
+        if (tokens[0].toUpperCase().equals("ADD")) {
+            if (tokens[1].toUpperCase().equals("SINGER")) {
+                return festival.addSinger(tokens[2], tokens[3] , Integer.parseInt(tokens[4]), Integer.parseInt(tokens[5]));
+            }
+            else if (tokens[1].toUpperCase().equals("BAND")) {
+                return festival.addBand(tokens[2], Integer.parseInt(tokens[3]) , Integer.parseInt(tokens[4]), Integer.parseInt(tokens[5]));
+            }
+            else if (tokens[1].toUpperCase().equals("DJ")) {
+                return festival.addDJ(tokens[2], tokens[3] , Integer.parseInt(tokens[4]), Integer.parseInt(tokens[5]));
+            }
+        }
+        else if (tokens[0].toUpperCase().equals("PERFORMERS")) {
+            return festival.performersReport();
+        }
+        else if (tokens[0].toUpperCase().equals("PROGRAM")) {
+            return festival.programReport(false);
+        }
+        else if (tokens[0].toUpperCase().equals("SCHEDULE")) {
+            return festival.schedule(Integer.parseInt(tokens[1]), Integer.parseInt(tokens[2]),Integer.parseInt(tokens[3]));
+        }
+        else if (tokens[0].toUpperCase().equals("SELL")) {
+            return festival.sell(tokens[1],TicketType.valueOf(tokens[2].toUpperCase()));
+        }
+        else if (tokens[0].toUpperCase().equals("TICKETS")) {
+            return festival.ticketsReport();
+        }
+        else if (tokens[0].toUpperCase().equals("BUDGET")) {
+            return festival.budgetReport();
+        }
+        else if (tokens[0].toUpperCase().equals("END")) {
+            return festival.finalReport();
+        }
+        return "";
+    }
+
+}
+class Festival {
+    private List<Performer> performers = new ArrayList<>();
+    private List<Stage> stages = new ArrayList<>();
+    private List<Ticket> tickets = new ArrayList<>();
+    private Map<TicketType,Integer> ticketCounts = new EnumMap<>(TicketType.class);
+    private int budget = 2000;
+    private int ticketRevenue = 0;
+    private int performerExpenses = 0;
+    private final int MAX_SCHEDULE_TIME = 22;
+    private final int MAX_PERFORMANCE_TIME = 23;
+    private final int MIN_SCHEDULE_TIME = 10;
+    public Festival() {
+        Stage main = new Stage(1,"Main Stage",4);
+        Stage alpha = new Stage(2,"Alpha Stage",3);
+        Stage beta = new Stage(3,"Beta Stage",2);
+        stages.add(main);
+        stages.add(alpha);
+        stages.add(beta);
+        for (TicketType type : TicketType.values()) {
+            ticketCounts.put(type,0); //Initializing
+        }
+    }
+    /**
+     * Block with adding performers
+     * @param name
+     * @param voiceType
+     * @param duration
+     * @param fee
+     * @return
+     */
+    public String addSinger(String name, String voiceType, int duration, int fee) {
+        performers.add(new Singer(performers.size()+1, name, voiceType, duration, fee));
+        String string = "Performer #" + performers.size() + " registered: " + name;
+        return string + "\n";
+    }
+    public String addBand(String name, int members, int duration, int fee) {
+        performers.add(new Band(performers.size()+1, name, members, duration, fee));
+        String string = "Performer #" + performers.size() + " registered: " + name;
+        return string + "\n";
+    }
+    public String addDJ(String name, String genre, int duration, int fee) {
+        performers.add(new DJ(performers.size()+1, name, genre, duration, fee));
+        String string = "Performer #" + performers.size() + " registered: " + name;
+        return string + "\n";
+    }
+    /**
+     * End of block with methods-adding performers
+     * @param performerId
+     * @param stageId
+     * @param startHour
+     * @return
+     */
+    public String schedule(int performerId, int stageId, int startHour) {
+        /**
+         * 
+         * Valid-check block
+         */
+        if (performerId <= 0 || performerId > performers.size() || stageId <= 0 || stageId > stages.size()) {
+            String string = "Error: Impossible scheduling\n";
+            return string;
+        }
+        else if (performers.get(performerId-1).getParticipation()) {
+            String string = "Error: Performer already scheduled\n";
+            return string;
+        }
+        else if (startHour > MAX_SCHEDULE_TIME || (performers.get(performerId-1).getDuration() + startHour) > MAX_PERFORMANCE_TIME || startHour < MIN_SCHEDULE_TIME) {
+            String string = "Error: Timing problem\n";
+            return string;
+        }
+        else if (stages.get(stageId-1).isFull()) {
+            String string = "Error: Stage has reached its maximum number of performances\n";
+            return string;
+        }
+        else if (stages.get(stageId-1).overlaps(startHour, performers.get(performerId-1).getDuration() + startHour)) {
+            String string = "Error: Overlapping\n";
+            return string;
+        }
+        else if (this.budget < performers.get(performerId-1).getFee()) {
+            String string = "Error: Insufficient budget\n";
+            return string;
+        }
+        /**
+         * End of block
+         * 
+         * Calcualting the budget and performer expenses. Then, it returns successfull string
+         */
+        performers.get(performerId-1).setParticipation();
+        stages.get(stageId-1).addPerformance(new Performance(performers.get(performerId-1),stages.get(stageId-1),startHour));
+        this.budget = this.budget - performers.get(performerId-1).getFee();
+        this.performerExpenses += performers.get(performerId-1).getFee();
+        String string = performers.get(performerId-1).getName() + " scheduled on " + stages.get(stageId-1).getName() + " at " + startHour + ":00";
+        return string + "\n";
+    }
+    
+
+    public String sell(String purchaserName, TicketType type) {
+        String string;
+        if (tickets.size() == 200) {
+            string = "Error: Maximum ticket capacity reached\n";
+            return string;
+        }
+        /**
+         * Calculating Revenue and budget. Then, it returns string with ticket which was sold
+         */
+        tickets.add(new Ticket(tickets.size()+1,purchaserName,type));
+        this.ticketRevenue += tickets.get(tickets.size()-1).getType().getPrice();
+        this.budget += tickets.get(tickets.size()-1).getType().getPrice();
+        ticketCounts.put(type, ticketCounts.get(type) + 1);
+        string = "Ticket " + "#" + tickets.size() + " sold: " + type + " - " + tickets.get(tickets.size()-1).getType().getPrice() + "\n";
+        return string;
+    }
+    /**
+     * Performers command
+     * @return
+     */
+    public String performersReport() {
+        String string = "PERFORMERS:\n";  
+        if (performers.size() > 0) {
+            for (Performer performer : performers) {
+                string += "#" + performer.getId() + " " + performer.getType() + " " + performer.getName() +
+                 " | " + performer.getExtraInfo() + " | duration=" + performer.getDuration() + " | fee=" + performer.getFee() + "\n";
+            }
+            return string;
+        }
+        return string + "No performers registered.\n";
+    }
+    /**
+     * Program command
+     * @param includeMessages
+     * @return
+     */
+    public String programReport(boolean includeMessages) {
+        String string = "FESTIVAL PROGRAM:\n";
+        List<Performance> allPerformances = new ArrayList<>();
+        for (Stage stage : stages) {
+            allPerformances.addAll(stage.getPerformances());
+        }
+        if (allPerformances.size() == 0) {
+            return string + "No performances scheduled.\n";      
+        }
+        /**
+         * All performances sorted by Comparator: start hours -> stage id -> performer id.
+         * Then, it returns already sorted information about performances
+         */
+        allPerformances.sort(Comparator.comparingInt(Performance::getStartHour) 
+        .thenComparingInt(p -> p.getStage().getStageId()) 
+        .thenComparingInt(p -> p.getPerformer().getId()));
+        for (int i = 0; i < allPerformances.size(); i++) {
+            string += allPerformances.get(i).getStartHour() + ":00-" + allPerformances.get(i).getEndHour() + ":00" + 
+            " | " + allPerformances.get(i).getStage().getName() + " | " + allPerformances.get(i).getPerformer().getName() + 
+            " (" + allPerformances.get(i).getPerformer().getType() + ")" + "\n";
+            if (includeMessages == true) {
+                string += allPerformances.get(i).getPerformer().perform() + "\n";
+            }
+        }
+        return string;
+    }
+    /**
+     * Tickets command
+     * @return
+     */
+    public String ticketsReport() {
+        String string = "TICKETS:\n";
+        if (tickets.size() > 0) {
+            for (int i = 0; i < tickets.size(); i++) {
+                string += "#" + (i+1) + " " + tickets.get(i).getPurchaserName() + " | " + tickets.get(i).getType() + 
+                " | " + tickets.get(i).getType().getPrice() + "\n";
+            }
+            return string;
+        }
+        return string + "No tickets sold.\n";
+    }
+    /**
+     * Budget command
+     * @return
+     */
+    public String budgetReport() {
+        String string = "Budget: " + this.budget + "\n" + 
+        "Revenue: " + this.ticketRevenue + "\n" +
+        "Expenses: " + this.performerExpenses + "\n" +
+        "Profit: " + getProfit() + "\n";
+        return string;
+        
+    }
+    /**
+     * End command
+     * @return
+     */
+    public String finalReport() {
+        List<Performance> allPerformances = new ArrayList<>();
+        for (Stage stage : stages) {
+            allPerformances.addAll(stage.getPerformances());
+        }
+        String string = programReport(true) + "FESTIVAL STATISTICS:\n" + 
+        "Registered performers: " + performers.size() + "\n" +
+        "Scheduled performances: " + allPerformances.size() + "\n" +
+        "Tickets sold: " + tickets.size() + "\n" +
+        "STANDARD tickets: " + ticketCounts.get(TicketType.STANDARD) + "\n" +
+        "VIP tickets: " + ticketCounts.get(TicketType.VIP) + "\n" +
+        "BACKSTAGE tickets: " + ticketCounts.get(TicketType.BACKSTAGE) + "\n" +
+        budgetReport();
+        return string;
+         
+    }
+    /**
+     * getProfit() is a part of budget command
+     * @return
+     */
+    public int getProfit() {
+        int profit = this.ticketRevenue - this.performerExpenses;
+        return profit;
+    }
+}
+class Stage {
+    private final int id;
+    private String name;
+    private int maxShows;
+    private int shows;
+    private List<Performance> performances = new ArrayList<>();
+    public Stage(int id, String name, int maxShows) {
+        this.id = id;
+        this.name = name;
+        this.maxShows = maxShows;
+    }
+    public boolean isFull() {
+        if (this.shows != maxShows) {
+            return false;
+        }
+        return true;
+    }
+    public boolean overlaps(int start, int end) {
+        for (int i = 0; i < performances.size(); i++) {
+            if (performances.get(i).getStartHour() < end && start < performances.get(i).getEndHour()) {
+                return true;
+            }
+        }
+        return false;
+    }
+    /**
+     * If at least one performance exists in this.stage, true
+     * @return
+     */
+    public boolean isThereExistPerf() {
+        if (performances.size() == 0) return false;
+        return true;
+    }
+    public void addPerformance(Performance p) {
+        performances.add(p);
+        this.shows++;
+    }
+    public String getName() {
+        return this.name;
+    }
+    public int getStageId() {
+        return this.id;
+    }
+    public List<Performance> getPerformances() {
+        return this.performances;
+    }
+}
+class Performance implements Reportable{
+    private Performer performer;
+    private Stage stage;
+    private int startHour;
+    public Performance(Performer performer, Stage stage, int startHour) {
+        this.performer = performer;
+        this.stage = stage;
+        this.startHour = startHour;
+    }
+    public int getStartHour() {
+        return this.startHour;
+    }
+    public int getEndHour() {
+        return this.performer.getDuration() + this.startHour;
+    }
+    public Performer getPerformer() {
+        return this.performer;
+    }
+    public Stage getStage() {
+        return this.stage;
+    }
+    @Override
+    public String getReport() {
+        return "";
+    }
+}
+interface Reportable {
+    public String getReport();
+}
+abstract class Performer implements Reportable{
+    private final int id; // Performer and ticket IDs are separate sequential positive integers, both starting at 1.
+    private String name;
+    private int duration;
+    private int fee;
+    private boolean participated = false;
+    public Performer(int id, String name, int duration, int fee) {
+        this.id = id;
+        this.name = name;
+        this.duration = duration;
+        this.fee = fee;
+    }
+    public int getId() {
+        return this.id;
+    }
+    public String getName() {
+        return this.name;
+    }
+    public int getDuration() {
+        return this.duration;
+    }
+    public int getFee() {
+        return this.fee;
+    }
+    public abstract String getType();
+    public abstract String perform();
+    protected String commonReportPart() {
+        return " ";
+    }
+    public void setParticipation() {
+        this.participated = true;
+    }
+    public boolean getParticipation() {
+        return this.participated;
+    }
+    /**
+     * getExtraInfo is created to get voiceType or genre or members
+     * @return
+     */
+    public abstract String getExtraInfo();
+}
+class Singer extends Performer{
+    private String voiceType;
+    public Singer(int id, String name, String voiceType, int duration, int fee) {
+        super(id, name, duration, fee);
+        this.voiceType = voiceType;
+    }
+    public String getVoiceType() {
+        return this.voiceType;
+    }
+    @Override
+    public String getType() {
+        return "SINGER";
+    }
+    @Override
+    public String perform() {
+        String string = "SINGER: " + this.getName() + " is performing with " + this.getVoiceType() + " voice.";
+        return string;
+    }
+    @Override
+    public String getExtraInfo() {
+        return "voice=" + this.voiceType;
+    }
+    public String getReport() {
+        return "";
+    }
+    
+}
+class Band extends Performer{
+    private int members;
+    public Band(int id, String name, int members, int duration, int fee) {
+        super(id, name, duration, fee);
+        this.members = members;
+    }
+    public int getMembers() {
+        return this.members;
+    }
+    @Override
+    public String getType() {
+        return "BAND";
+    }
+    @Override
+    public String perform() {
+        String string = "BAND: " + this.getName() + " are performing with " + this.members + " member(s).";
+        return string;
+    }
+    @Override
+    public String getExtraInfo() {
+        return "members=" + String.valueOf(this.members);
+    }
+    public String getReport() {
+        return "";
+    }
+}
+class DJ extends Performer{
+    private String genre;
+    public DJ(int id, String name, String genre, int duration, int fee) {
+        super(id, name, duration, fee);
+        this.genre = genre;
+    }
+    public String getGenre() {
+        return this.genre;
+    }
+    @Override
+    public String getType() {
+        return "DJ";
+    }
+    @Override
+    public String perform() {
+        String string = "DJ: " + this.getName() + " is performing " + this.getGenre() + " music.";
+        return string;
+    }
+    @Override
+    public String getExtraInfo() {
+        return "genre=" + this.genre;
+    }
+    public String getReport() {
+        return "";
+    }
+}
+class Ticket {
+    private final int id; // Performer and ticket IDs are separate sequential positive integers, both starting at 1.
+    private String purchaserName;
+    private TicketType type;
+    public Ticket(int id, String purchaser, TicketType type) {
+        this.id = id;
+        this.purchaserName = purchaser;
+        this.type = type;
+    }
+    public String getReport() {
+        return "";
+    }
+    public String getSaleConfirmation() {
+        return "";
+    }
+    public TicketType getType() {
+        return this.type;
+    }
+    public String getPurchaserName() {
+        return this.purchaserName;
+    }
+}
+enum TicketType {
+    STANDARD (30),
+    VIP (60),
+    BACKSTAGE (100);
+    private int price;
+    private TicketType(int price) {
+        this.price = price;
+    }
+    public int getPrice() {
+        return this.price;
+    }
+}
