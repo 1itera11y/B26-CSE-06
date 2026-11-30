@@ -12,10 +12,12 @@ public static void saveImage(String imageUITP_Week12_DSAI03ITP_Week12_DSAI03rl) 
             }
         }
         catch (IOExceptions e) {
-            System.out.println(e.getMessage());
+            throw e;
         }
     }
     catch (IOExceptions e) {
-        System.out.println(e.getMessage());
+        for (Throwable t : e.getSuppressed()) {
+            System.out.println(t.getMessage);
+        }
     }
 }
